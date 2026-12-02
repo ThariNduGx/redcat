@@ -38,12 +38,22 @@ const districtNames: Record<string, string> = {
 };
 const hubs = [...catalog.hubs].sort((a, b) => a.district.localeCompare(b.district) || a.name.localeCompare(b.name));
 
-function show(lang: Lang, en: string, si: string) {
-  return lang === "si" ? si : en;
+function show(_lang: Lang, en: string, si: string) {
+  return en === si ? en : `${en} / ${si}`;
 }
 
-function Text({ lang, en, si }: Copy & { lang: Lang }) {
-  return lang === "si" ? <span lang="si">{si}</span> : <span lang="en">{en}</span>;
+function Text({ en, si }: Copy & { lang?: Lang }) {
+  return (
+    <>
+      <span lang="en">{en}</span>
+      {en !== si && (
+        <>
+          <span aria-hidden="true"> / </span>
+          <span lang="si">{si}</span>
+        </>
+      )}
+    </>
+  );
 }
 
 function startAnswers(sections: Section[]): Answers {
@@ -78,7 +88,23 @@ function StepFields({ field, value, answers, lang, error, onChange }: {
 }) {
   const [query, setQuery] = useState("");
   const id = `hub-${field.key}`;
-  const label = <><Text lang={lang} en={field.en} si={field.si} />{field.optional && <span className="ml-2 text-sm font-medium text-ink/65"><Text lang={lang} en="Optional" si="විකල්ප" /></span>}</>;
+  const label = (
+    <span className="block">
+      <span lang="en" className="block font-bold">
+        {field.en}
+        {field.optional && (
+          <span className="ml-2 text-xs font-medium text-ink/60">
+            (Optional / විකල්ප)
+          </span>
+        )}
+      </span>
+      {field.en !== field.si && (
+        <span lang="si" className="mt-0.5 block text-sm font-medium text-ink/65">
+          {field.si}
+        </span>
+      )}
+    </span>
+  );
   const fieldProps = { id, "aria-invalid": error || undefined, "aria-describedby": error ? "hub-error" : undefined };
   const stringValue = typeof value === "string" ? value : "";
   const name = (d: string) => show(lang, d, districtNames[d] ?? d);
@@ -338,12 +364,6 @@ export default function FranchiseApplication({
           <div>
             {!receipt && <p className="mb-1 text-xs font-extrabold uppercase tracking-[0.16em] text-brand"><Text lang={lang} en={`Step ${step} of ${declarationStep}`} si={`පියවර ${step} / ${declarationStep}`} /></p>}
             <h2 ref={heading} tabIndex={-1} className="scroll-mt-24 text-2xl font-extrabold tracking-tight sm:text-3xl"><Text lang={lang} {...title} /></h2>
-          </div>
-          <div role="group" aria-label={show(lang, "Form language", "අයදුම්පතේ භාෂාව")} className="flex flex-wrap gap-1 rounded-xl border border-ink/15 bg-white p-1 shadow-sm">
-            {([["en", "English"], ["si", "සිංහල"]] as const).map(([mode, label]) => (
-              <button key={mode} type="button" lang={mode === "si" ? "si" : "en"} aria-pressed={lang === mode} onClick={() => setLang(mode)}
-                className="min-h-9 rounded-lg px-3 text-xs font-bold aria-pressed:bg-ink aria-pressed:text-white focus-visible:outline-2 focus-visible:outline-brand-deep">{label}</button>
-            ))}
           </div>
         </div>
         {!receipt && (
