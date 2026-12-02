@@ -66,7 +66,7 @@ export default function HubFranchisePageView() {
           <div className="mt-6 flex flex-wrap items-center gap-4">
             <a
               href="#apply"
-              className="press inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-extrabold text-ink shadow-md transition hover:bg-mist"
+              className="press inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-center text-sm font-extrabold text-ink shadow-md transition hover:bg-mist"
             >
               Start application / අයදුම්පත ආරම්භ කරන්න
               <ArrowRight size={16} />
