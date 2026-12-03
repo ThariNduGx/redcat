@@ -1,12 +1,44 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Eye, EyeOff, Lock } from "lucide-react";
 
 const PREVIEW_STORAGE_KEY = "redcat_ceo_preview_unlocked";
 // SHA-256("redcat2026")
 const PREVIEW_PASS_HASH = "960993e9d50d9d66fd71d5830e361a7875aa10e69c5ced82bf56442dd68aec7d";
+
+const listeners = new Set<() => void>();
+
+function subscribe(callback: () => void): () => void {
+  listeners.add(callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    listeners.delete(callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getSnapshot(): boolean {
+  try {
+    return sessionStorage.getItem(PREVIEW_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function getServerSnapshot(): boolean {
+  return false;
+}
+
+function markPreviewUnlocked() {
+  try {
+    sessionStorage.setItem(PREVIEW_STORAGE_KEY, "1");
+  } catch {
+    // Ignore storage errors in restricted browsing modes.
+  }
+  listeners.forEach((cb) => cb());
+}
 
 async function sha256Hex(value: string): Promise<string> {
   const data = new TextEncoder().encode(value);
@@ -17,19 +49,7 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 export function usePreviewUnlocked(): boolean {
-  const [unlocked, setUnlocked] = useState(false);
-
-  useEffect(() => {
-    try {
-      if (sessionStorage.getItem(PREVIEW_STORAGE_KEY) === "1") {
-        setUnlocked(true);
-      }
-    } catch {
-      // Ignore storage errors in restricted browsing modes.
-    }
-  }, []);
-
-  return unlocked;
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
 export function PreviewOrFallback({
@@ -50,24 +70,11 @@ export default function PrivatePreviewGate({
   title: string;
   children: React.ReactNode;
 }) {
-  const [ready, setReady] = useState(false);
-  const [unlocked, setUnlocked] = useState(false);
+  const unlocked = usePreviewUnlocked();
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
-
-  useEffect(() => {
-    try {
-      if (sessionStorage.getItem(PREVIEW_STORAGE_KEY) === "1") {
-        setUnlocked(true);
-      }
-    } catch {
-      // Ignore storage errors in restricted browsing modes.
-    } finally {
-      setReady(true);
-    }
-  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -89,22 +96,13 @@ export default function PrivatePreviewGate({
       }
 
       if (valid) {
-        try {
-          sessionStorage.setItem(PREVIEW_STORAGE_KEY, "1");
-        } catch {
-          // Ignore storage errors.
-        }
-        setUnlocked(true);
+        markPreviewUnlocked();
       } else {
         setError("Incorrect password. Please try again.");
       }
     } finally {
       setChecking(false);
     }
-  }
-
-  if (!ready) {
-    return <div className="min-h-[36rem] bg-paper" />;
   }
 
   if (unlocked) {
