@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import FranchiseApplicationNotice, { FranchiseNoticeContent } from "@/components/FranchiseApplicationNotice";
+import FranchiseComingSoon from "@/components/FranchiseComingSoon";
+import { FEATURES } from "@/lib/site";
 import schema from "@/infra/cpanel-hub-franchise/point-application-schema.json";
 
 export const metadata: Metadata = {
-  title: "Point Franchise Privacy Notice and Application Terms",
+  title: FEATURES.franchiseApplications
+    ? "Point Franchise Privacy Notice and Application Terms"
+    : "Point Franchise Application — Coming Soon",
   alternates: { canonical: "/dealers/point/application-notice" },
+  ...(FEATURES.franchiseApplications ? {} : { robots: { index: false, follow: false } }),
 };
 
 const title = {
@@ -32,6 +37,9 @@ const contactNote = {
 };
 
 export default function PointApplicationNotice() {
+  if (!FEATURES.franchiseApplications) {
+    return <FranchiseComingSoon kind="point" />;
+  }
   const notice = { title, clauses, contactNote, version: schema.termsVersion };
 
   return (

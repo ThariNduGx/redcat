@@ -4,7 +4,7 @@ import { Footprints, Repeat2, Rocket, Sparkles } from "lucide-react";
 import LegacyFranchiseLink from "@/components/LegacyFranchiseLink";
 import Reveal from "@/components/Reveal";
 import ArrowLink from "@/components/ui/ArrowLink";
-import { HUB_APPLICATION_HREF, POINT_APPLICATION_HREF } from "@/lib/site";
+import { FEATURES, HUB_APPLICATION_HREF, POINT_APPLICATION_HREF } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "RedCat Franchise Opportunities",
@@ -77,10 +77,21 @@ export default function DealersPage() {
                   <p className="mt-3 flex-1 text-base leading-relaxed text-ink/75 sm:text-lg">{r.body}</p>
                   <p className="mt-4 border-t border-ink/10 pt-4 text-sm font-semibold text-ink/75">{r.application}</p>
                   <div className="mt-8 flex flex-wrap items-center gap-3">
-                    {/* Open intake in a fresh document so site-wide analytics cannot carry across. */}
-                    <ArrowLink documentHref={r.href} className="min-h-12 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-deep">
-                      {r.action}
-                    </ArrowLink>
+                    {FEATURES.franchiseApplications ? (
+                      /* Open intake in a fresh document so site-wide analytics cannot carry across. */
+                      <ArrowLink documentHref={r.href} className="min-h-12 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-deep">
+                        {r.action}
+                      </ArrowLink>
+                    ) : (
+                      <>
+                        <span className="inline-flex min-h-12 items-center rounded-full border border-ink/15 bg-ink/[0.04] px-5 text-sm font-bold text-ink/60">
+                          Applications opening soon
+                        </span>
+                        <ArrowLink href="/contact" variant="outline" className="min-h-12">
+                          Register interest
+                        </ArrowLink>
+                      </>
+                    )}
                   </div>
                 </Reveal>
               </li>

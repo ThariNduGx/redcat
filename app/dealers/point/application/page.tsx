@@ -1,18 +1,29 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import PointFranchiseApplication from "@/components/PointFranchiseApplication";
+import FranchiseComingSoon from "@/components/FranchiseComingSoon";
 import CatLoader from "@/components/ui/CatLoader";
+import { FEATURES } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "REDCAT Point Franchise Application",
+  title: FEATURES.franchiseApplications
+    ? "REDCAT Point Franchise Application"
+    : "REDCAT Point Franchise Application — Coming Soon",
   description:
-    "Apply for a REDCAT Point Franchise in English or Sinhala. RedCat will review your proposed location and contact you about the qualification interview.",
+    "Apply for a REDCAT Point Franchise in Sri Lanka.",
   alternates: {
     canonical: "https://redcat.lk/dealers/point/application",
   },
+  ...(FEATURES.franchiseApplications
+    ? {}
+    : { robots: { index: false, follow: false } }),
 };
 
 export default function PointApplicationPage() {
+  if (!FEATURES.franchiseApplications) {
+    return <FranchiseComingSoon kind="point" />;
+  }
+
   return (
     <Suspense
       fallback={

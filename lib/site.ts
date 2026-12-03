@@ -13,17 +13,22 @@ export const STATS = {
   districts: 25,
 };
 
-// Switch on when the customer tracking system is ready.
-export const FEATURES = { tracking: false };
+// Switch on when the customer tracking system or franchise applications are ready for public launch.
+export const FEATURES = {
+  tracking: false,
+  franchiseApplications: false,
+};
 
 export const HUB_MAP_HREF = "/#hubs";
 export const FRANCHISE_OPTIONS_HREF = "/dealers#roles";
 export const HUB_APPLICATION_HREF = "/dealers/hub-franchise";
 export const POINT_APPLICATION_HREF = "/dealers/point/application";
-export const FRANCHISE_APPLICATION_LINKS = [
-  { href: HUB_APPLICATION_HREF, label: "Apply for a regional hub" },
-  { href: POINT_APPLICATION_HREF, label: "Apply for a RedCat Point" },
-];
+export const FRANCHISE_APPLICATION_LINKS = FEATURES.franchiseApplications
+  ? [
+      { href: HUB_APPLICATION_HREF, label: "Apply for a regional hub" },
+      { href: POINT_APPLICATION_HREF, label: "Apply for a RedCat Point" },
+    ]
+  : [];
 
 export function hubMapHref(hubId: string) {
   return `/?hub=${encodeURIComponent(hubId)}#hubs`;

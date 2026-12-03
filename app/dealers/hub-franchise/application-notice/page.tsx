@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import FranchiseApplicationNotice, { FranchiseNoticeContent } from "@/components/FranchiseApplicationNotice";
+import FranchiseComingSoon from "@/components/FranchiseComingSoon";
+import { FEATURES } from "@/lib/site";
 import schema from "@/infra/cpanel-hub-franchise/application-schema.json";
 
 export const metadata: Metadata = {
-  title: "Hub Franchise Privacy Notice and Application Terms",
+  title: FEATURES.franchiseApplications
+    ? "Hub Franchise Privacy Notice and Application Terms"
+    : "Regional Hub Franchise Application — Coming Soon",
   alternates: { canonical: "/dealers/hub-franchise/application-notice" },
+  ...(FEATURES.franchiseApplications ? {} : { robots: { index: false, follow: false } }),
 };
 
 const clauses = [
@@ -35,6 +40,9 @@ const title = {
 };
 
 export default function ApplicationNotice() {
+  if (!FEATURES.franchiseApplications) {
+    return <FranchiseComingSoon kind="hub" />;
+  }
   const notice = { title, clauses, version: schema.termsVersion };
   return (
     <Suspense fallback={<FranchiseNoticeContent {...notice} lang="en" />}>
