@@ -22,8 +22,8 @@ const clauses = [
   {
     en: "Privacy notice",
     si: "පෞද්ගලිකත්ව නිවේදනය",
-    text: "RedCat, operated by Idea Innovations (Pvt) Limited, collects your contact, location, business and investment answers to review your application and contact you about the next stage. Authorized reviewers may collect additional qualification details, premises photos, identity documents, bank statements and business registration documents during the qualification stage. RedCat keeps the information while reviewing your application and as needed for follow-up, disputes or legal obligations.",
-    translation: "Idea Innovations (Pvt) Limited විසින් මෙහෙයවන RedCat, ඔබේ අයදුම්පත සමාලෝචනය කිරීමට සහ ඊළඟ අදියර ගැන ඔබ අමතන්නට සම්බන්ධතා, ස්ථානය, ව්‍යාපාරය සහ ආයෝජනය පිළිබඳ තොරතුරු රැස් කරයි. ලියාපදිංචියෙන් පසු අවසර ලත් කණ්ඩායම සුදුසුකම් ඇගයීමේදී අමතර තොරතුරු, ව්‍යාපාරික ස්ථානයේ ඡායාරූප, හැඳුනුම් ලේඛන, බැංකු වාර්තා සහ ව්‍යාපාර ලියාපදිංචි ලේඛන රැස් කළ හැකිය. අයදුම්පත සමාලෝචනය සහ අවශ්‍ය පසු විපරම්, ආරවුල් හෝ නීතිමය බැඳීම් සඳහා තොරතුරු තබා ගනී."
+    text: "RedCat, operated by Idia Corp Pvt Ltd, collects your contact, location, business and investment answers to review your application and contact you about the next stage. Authorized reviewers may collect additional qualification details, premises photos, identity documents, bank statements and business registration documents during the qualification stage. RedCat keeps the information while reviewing your application and as needed for follow-up, disputes or legal obligations.",
+    translation: "Idia Corp Pvt Ltd විසින් මෙහෙයවන RedCat, ඔබේ අයදුම්පත සමාලෝචනය කිරීමට සහ ඊළඟ අදියර ගැන ඔබ අමතන්නට සම්බන්ධතා, ස්ථානය, ව්‍යාපාරය සහ ආයෝජනය පිළිබඳ තොරතුරු රැස් කරයි. ලියාපදිංචියෙන් පසු අවසර ලත් කණ්ඩායම සුදුසුකම් ඇගයීමේදී අමතර තොරතුරු, ව්‍යාපාරික ස්ථානයේ ඡායාරූප, හැඳුනුම් ලේඛන, බැංකු වාර්තා සහ ව්‍යාපාර ලියාපදිංචි ලේඛන රැස් කළ හැකිය. අයදුම්පත සමාලෝචනය සහ අවශ්‍ය පසු විපරම්, ආරවුල් හෝ නීතිමය බැඳීම් සඳහා තොරතුරු තබා ගනී."
   },
   {
     en: "Application terms",

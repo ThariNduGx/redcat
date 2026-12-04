@@ -18,8 +18,8 @@ const clauses = [
   {
     en: "Privacy notice",
     si: "පෞද්ගලිකත්ව නිවේදනය",
-    text: "RedCat, operated by Idea Innovations (Pvt) Limited, collects the contact, location, business, investment, premises, transport and declaration details you submit. Authorized franchise staff use them to assess applications, arrange interviews and verification, and contact you about your application.",
-    translation: "Idea Innovations (Pvt) Limited විසින් මෙහෙයවන RedCat, ඔබ යොමු කරන සම්බන්ධතා, ස්ථානය, ව්‍යාපාරය, ආයෝජනය, ගොඩනැගිලි, ප්‍රවාහනය සහ ප්‍රකාශය පිළිබඳ තොරතුරු රැස් කරයි. අවසර ලත් කණ්ඩායම අයදුම්පත් ඇගයීමට, සම්මුඛ පරීක්ෂණ සහ තහවුරු කිරීම් සැලසුම් කිරීමට සහ ඔබ හා සම්බන්ධ වීමට එම තොරතුරු භාවිත කරයි.",
+    text: "RedCat, operated by Idia Corp Pvt Ltd, collects the contact, location, business, investment, premises, transport and declaration details you submit. Authorized franchise staff use them to assess applications, arrange interviews and verification, and contact you about your application.",
+    translation: "Idia Corp Pvt Ltd විසින් මෙහෙයවන RedCat, ඔබ යොමු කරන සම්බන්ධතා, ස්ථානය, ව්‍යාපාරය, ආයෝජනය, ගොඩනැගිලි, ප්‍රවාහනය සහ ප්‍රකාශය පිළිබඳ තොරතුරු රැස් කරයි. අවසර ලත් කණ්ඩායම අයදුම්පත් ඇගයීමට, සම්මුඛ පරීක්ෂණ සහ තහවුරු කිරීම් සැලසුම් කිරීමට සහ ඔබ හා සම්බන්ධ වීමට එම තොරතුරු භාවිත කරයි.",
   },
   {
     en: "Access and retention",

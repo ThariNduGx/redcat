@@ -100,6 +100,46 @@ function verifyCsrfToken(?string $token): bool {
     return !empty($token) && !empty($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
 }
 
+const ALLOWED_LEAD_STATUSES = ['new', 'in_review', 'shortlisted', 'rejected'];
+
+function ensureLeadStatusColumn(PDO $pdo): bool {
+    static $checked = null;
+    if ($checked !== null) {
+        return $checked;
+    }
+    try {
+        $checkCol = $pdo->query("SHOW COLUMNS FROM career_applications LIKE 'lead_status'");
+        if ($checkCol && $checkCol->fetch()) {
+            return $checked = true;
+        }
+        $pdo->exec("ALTER TABLE career_applications ADD COLUMN lead_status VARCHAR(32) NOT NULL DEFAULT 'new' AFTER fingerprint");
+        return $checked = true;
+    } catch (Throwable $e) {
+        return $checked = false;
+    }
+}
+
+function formatLeadStatus(string $status): array {
+    return match($status) {
+        'in_review' => [
+            'label' => 'In Review',
+            'selectClass' => 'bg-amber-50 text-amber-800 border-amber-200 focus:border-amber-500',
+        ],
+        'shortlisted' => [
+            'label' => 'Shortlisted',
+            'selectClass' => 'bg-emerald-50 text-emerald-800 border-emerald-200 focus:border-emerald-500',
+        ],
+        'rejected' => [
+            'label' => 'Rejected',
+            'selectClass' => 'bg-rose-50 text-rose-800 border-rose-200 focus:border-rose-500',
+        ],
+        default => [
+            'label' => 'New Lead',
+            'selectClass' => 'bg-sky-50 text-sky-800 border-sky-200 focus:border-sky-500',
+        ],
+    };
+}
+
 // -------------------------------------------------------------
 // AUTHENTICATION LOGIC
 // -------------------------------------------------------------
@@ -238,19 +278,97 @@ if ($isLoggedIn) {
         }
     }
 
-    // 2. Export All as CSV
+    // 2. Update Lead Status (AJAX POST)
+    if ($action === 'update_status' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        header('Content-Type: application/json; charset=utf-8');
+        if (!verifyCsrfToken(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : null)) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Invalid CSRF token. Refresh the page and try again.']);
+            exit;
+        }
+
+        $leadId = is_string($_POST['id'] ?? null) ? trim($_POST['id']) : '';
+        $newStatus = is_string($_POST['status'] ?? null) ? trim($_POST['status']) : '';
+        if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $leadId)
+            || !in_array($newStatus, ALLOWED_LEAD_STATUSES, true)) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Invalid lead ID or status.']);
+            exit;
+        }
+
+        try {
+            $pdo = getPdo($config);
+            if (!ensureLeadStatusColumn($pdo)) {
+                http_response_code(500);
+                echo json_encode(['ok' => false, 'error' => 'Could not initialize lead_status column in database.']);
+                exit;
+            }
+            $stmt = $pdo->prepare('UPDATE career_applications SET lead_status = :status WHERE id = :id LIMIT 1');
+            $stmt->execute(['status' => $newStatus, 'id' => $leadId]);
+            echo json_encode(['ok' => true, 'id' => $leadId, 'status' => $newStatus]);
+            exit;
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'error' => 'Failed to update lead status.']);
+            exit;
+        }
+    }
+
+    // 3. Export Filtered or All Applications as CSV
     if ($action === 'export_csv') {
         try {
             $pdo = getPdo($config);
-            $stmt = $pdo->query('SELECT id, role, name, email, phone, message, received_at FROM career_applications ORDER BY received_at DESC');
+            $hasStatusCol = ensureLeadStatusColumn($pdo);
+
+            $statusFilter = is_string($_GET['status'] ?? null) ? trim($_GET['status']) : 'all';
+            if ($statusFilter !== 'all' && !in_array($statusFilter, ALLOWED_LEAD_STATUSES, true)) {
+                $statusFilter = 'all';
+            }
+
+            $roleFilter = is_string($_GET['role'] ?? null) ? trim($_GET['role']) : 'all';
+            if (!in_array($roleFilter, ['all', 'bdm', 'zom', 'general'], true)) {
+                $roleFilter = 'all';
+            }
+
+            $searchFilter = is_string($_GET['q'] ?? null) ? mb_strtolower(trim($_GET['q']), 'UTF-8') : '';
+
+            $where = [];
+            $params = [];
+            if ($roleFilter !== 'all') {
+                $where[] = 'role = :role';
+                $params['role'] = $roleFilter;
+            }
+            if ($statusFilter !== 'all') {
+                if ($hasStatusCol) {
+                    $where[] = 'lead_status = :status';
+                    $params['status'] = $statusFilter;
+                } elseif ($statusFilter !== 'new') {
+                    $where[] = '1 = 0';
+                }
+            }
+
+            $selectStatus = $hasStatusCol ? 'lead_status' : "'new' AS lead_status";
+            $sql = "SELECT id, role, name, email, phone, message, {$selectStatus}, received_at FROM career_applications";
+            if (!empty($where)) {
+                $sql .= ' WHERE ' . implode(' AND ', $where);
+            }
+            $sql .= ' ORDER BY received_at DESC';
+
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
             $rows = $stmt->fetchAll();
 
-            $filename = 'redcat_applications_' . date('Y-m-d_His') . '.csv';
+            $suffixParts = [];
+            if ($statusFilter !== 'all') $suffixParts[] = $statusFilter;
+            if ($roleFilter !== 'all') $suffixParts[] = $roleFilter;
+            $suffix = !empty($suffixParts) ? '_' . implode('_', $suffixParts) : '';
+
+            $filename = 'redcat_applications' . $suffix . '_' . date('Y-m-d_His') . '.csv';
             header('Content-Type: text/csv; charset=utf-8');
             header('Content-Disposition: attachment; filename="' . $filename . '"');
 
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Reference ID', 'Role', 'Name', 'Email', 'Phone', 'Area / Preferred Location', 'Experience Details', 'Received At (UTC)']);
+            fputcsv($out, ['Reference ID', 'Role', 'Lead Status', 'Name', 'Email', 'Phone', 'Area / Preferred Location', 'Experience Details', 'Received At (UTC)']);
 
             foreach ($rows as $r) {
                 $area = '';
@@ -260,15 +378,24 @@ if ($isLoggedIn) {
                     $exp = trim($m[2]);
                 }
 
+                if ($searchFilter !== '') {
+                    $haystack = mb_strtolower($r['name'] . ' ' . $r['email'] . ' ' . $r['phone'] . ' ' . $area . ' ' . $exp, 'UTF-8');
+                    if (!str_contains($haystack, $searchFilter)) {
+                        continue;
+                    }
+                }
+
                 $roleLabel = match($r['role']) {
                     'bdm' => 'Business Development Executive',
                     'zom' => 'Zone Operations Manager',
                     default => 'General Application',
                 };
+                $statusLabel = formatLeadStatus((string) ($r['lead_status'] ?? 'new'))['label'];
 
                 fputcsv($out, [
                     $r['id'],
                     $roleLabel,
+                    $statusLabel,
                     $r['name'],
                     $r['email'],
                     $r['phone'],
@@ -291,18 +418,18 @@ if ($isLoggedIn) {
 // -------------------------------------------------------------
 $applications = [];
 $stats = ['total' => 0, 'bdm' => 0, 'zom' => 0, 'general' => 0, 'today' => 0];
+$statusStats = ['all' => 0, 'new' => 0, 'in_review' => 0, 'shortlisted' => 0, 'rejected' => 0];
 
 if ($isLoggedIn) {
     try {
         $pdo = getPdo($config);
         $checkCol = $pdo->query("SHOW COLUMNS FROM career_applications LIKE 'document'");
         $hasDocCol = $checkCol && (bool) $checkCol->fetch();
+        $hasStatusCol = ensureLeadStatusColumn($pdo);
 
-        if ($hasDocCol) {
-            $stmt = $pdo->query('SELECT id, role, name, email, phone, message, LENGTH(cv) as cv_size, LENGTH(document) as doc_size, received_at FROM career_applications ORDER BY received_at DESC');
-        } else {
-            $stmt = $pdo->query('SELECT id, role, name, email, phone, message, LENGTH(cv) as cv_size, 0 as doc_size, received_at FROM career_applications ORDER BY received_at DESC');
-        }
+        $docSelect = $hasDocCol ? 'LENGTH(document) as doc_size' : '0 as doc_size';
+        $statusSelect = $hasStatusCol ? 'lead_status' : "'new' as lead_status";
+        $stmt = $pdo->query("SELECT id, role, name, email, phone, message, {$statusSelect}, LENGTH(cv) as cv_size, {$docSelect}, received_at FROM career_applications ORDER BY received_at DESC");
         $applications = $stmt->fetchAll();
 
         $today = date('Y-m-d');
@@ -311,6 +438,10 @@ if ($isLoggedIn) {
             if ($app['role'] === 'bdm') $stats['bdm']++;
             elseif ($app['role'] === 'zom') $stats['zom']++;
             else $stats['general']++;
+
+            $leadStatus = in_array($app['lead_status'] ?? 'new', ALLOWED_LEAD_STATUSES, true) ? $app['lead_status'] : 'new';
+            $statusStats['all']++;
+            $statusStats[$leadStatus]++;
 
             if (str_starts_with($app['received_at'], $today)) {
                 $stats['today']++;
@@ -433,10 +564,10 @@ function formatPhoneWhatsApp(string $phone): string {
         </div>
 
         <div class="flex flex-wrap items-center gap-3 sm:gap-4">
-          <a href="admin.php?action=export_csv"
+          <a id="exportCsvBtn" href="admin.php?action=export_csv"
              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors border border-slate-200">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-            Export CSV
+            <span id="exportCsvLabel">Export CSV</span>
           </a>
 
           <a href="https://redcat.lk/hr#apply" target="_blank" rel="noopener noreferrer"
@@ -497,28 +628,50 @@ function formatPhoneWhatsApp(string $phone): string {
     </div>
 
     <!-- Filter and Search Bar -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm mb-6 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-      <!-- Role Filter Pills -->
-      <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0" id="filterPills">
-        <button onclick="setFilter('all')" class="filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all bg-slate-900 text-white" data-filter="all">
-          All (<?= $stats['total'] ?>)
-        </button>
-        <button onclick="setFilter('bdm')" class="filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200" data-filter="bdm">
-          BDE (<?= $stats['bdm'] ?>)
-        </button>
-        <button onclick="setFilter('zom')" class="filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200" data-filter="zom">
-          Zone Operations (<?= $stats['zom'] ?>)
-        </button>
-        <button onclick="setFilter('general')" class="filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200" data-filter="general">
-          General (<?= $stats['general'] ?>)
-        </button>
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm mb-6 p-4 space-y-3">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <!-- Role Filter Pills -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0" id="filterPills">
+          <button onclick="setFilter('all')" class="filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all bg-slate-900 text-white" data-filter="all">
+            All (<?= $stats['total'] ?>)
+          </button>
+          <button onclick="setFilter('bdm')" class="filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200" data-filter="bdm">
+            BDE (<?= $stats['bdm'] ?>)
+          </button>
+          <button onclick="setFilter('zom')" class="filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200" data-filter="zom">
+            Zone Operations (<?= $stats['zom'] ?>)
+          </button>
+          <button onclick="setFilter('general')" class="filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200" data-filter="general">
+            General (<?= $stats['general'] ?>)
+          </button>
+        </div>
+
+        <!-- Search Input -->
+        <div class="relative w-full md:w-72">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          <input type="text" id="searchInput" oninput="applySearch()" placeholder="Search name, phone, area..."
+            class="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:border-red-500 focus:ring-2 focus:ring-red-500/20">
+        </div>
       </div>
 
-      <!-- Search Input -->
-      <div class="relative w-full md:w-72">
-        <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-        <input type="text" id="searchInput" oninput="applySearch()" placeholder="Search name, phone, area..."
-          class="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:border-red-500 focus:ring-2 focus:ring-red-500/20">
+      <!-- Lead Status Filter Pills -->
+      <div class="flex flex-wrap items-center gap-1.5 pt-3 border-t border-slate-100" id="statusFilterPills">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Lead Status:</span>
+        <button onclick="setStatusFilter('all')" class="status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-900 text-white" data-status-filter="all">
+          All Leads (<span id="statusCount-all"><?= $statusStats['all'] ?></span>)
+        </button>
+        <button onclick="setStatusFilter('new')" class="status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100" data-status-filter="new">
+          New Leads (<span id="statusCount-new"><?= $statusStats['new'] ?></span>)
+        </button>
+        <button onclick="setStatusFilter('in_review')" class="status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100" data-status-filter="in_review">
+          In Review (<span id="statusCount-in_review"><?= $statusStats['in_review'] ?></span>)
+        </button>
+        <button onclick="setStatusFilter('shortlisted')" class="status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100" data-status-filter="shortlisted">
+          Shortlisted (<span id="statusCount-shortlisted"><?= $statusStats['shortlisted'] ?></span>)
+        </button>
+        <button onclick="setStatusFilter('rejected')" class="status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100" data-status-filter="rejected">
+          Rejected (<span id="statusCount-rejected"><?= $statusStats['rejected'] ?></span>)
+        </button>
       </div>
     </div>
 
@@ -539,6 +692,7 @@ function formatPhoneWhatsApp(string $phone): string {
               <tr class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
                 <th class="py-3.5 px-6">Applicant</th>
                 <th class="py-3.5 px-4">Role</th>
+                <th class="py-3.5 px-4">Lead Status</th>
                 <th class="py-3.5 px-4">Contact</th>
                 <th class="py-3.5 px-4">Area / District</th>
                 <th class="py-3.5 px-4">Received</th>
@@ -548,6 +702,8 @@ function formatPhoneWhatsApp(string $phone): string {
             <tbody class="divide-y divide-slate-100 font-medium" id="applicantRows">
               <?php foreach ($applications as $app):
                 $roleMeta = formatRole($app['role']);
+                $leadStatus = in_array($app['lead_status'] ?? 'new', ALLOWED_LEAD_STATUSES, true) ? $app['lead_status'] : 'new';
+                $statusMeta = formatLeadStatus($leadStatus);
                 $parsed = parseMessage($app['message']);
                 $waPhone = formatPhoneWhatsApp($app['phone']);
                 $cvKb = round(($app['cv_size'] ?? 0) / 1024, 1);
@@ -556,6 +712,7 @@ function formatPhoneWhatsApp(string $phone): string {
               ?>
                 <tr class="applicant-row hover:bg-slate-50/70 transition-colors"
                     data-role="<?= htmlspecialchars($app['role']) ?>"
+                    data-status="<?= htmlspecialchars($leadStatus) ?>"
                     data-search="<?= htmlspecialchars(strtolower($app['name'] . ' ' . $app['email'] . ' ' . $app['phone'] . ' ' . $parsed['area'] . ' ' . $parsed['experience'])) ?>"
                     data-id="<?= htmlspecialchars($app['id']) ?>"
                     data-name="<?= htmlspecialchars($app['name']) ?>"
@@ -580,6 +737,22 @@ function formatPhoneWhatsApp(string $phone): string {
                     <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border <?= $roleMeta['bg'] ?>">
                       <?= $roleMeta['label'] ?>
                     </span>
+                  </td>
+
+                  <!-- Lead Status Updater -->
+                  <td class="py-4 px-4 whitespace-nowrap">
+                    <div class="inline-flex items-center gap-1.5">
+                      <select aria-label="Lead status for <?= htmlspecialchars($app['name']) ?>"
+                              data-id="<?= htmlspecialchars($app['id']) ?>"
+                              onchange="updateLeadStatus(this)"
+                              class="lead-status-select px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none transition-colors <?= $statusMeta['selectClass'] ?>">
+                        <option value="new" <?= $leadStatus === 'new' ? 'selected' : '' ?>>New Lead</option>
+                        <option value="in_review" <?= $leadStatus === 'in_review' ? 'selected' : '' ?>>In Review</option>
+                        <option value="shortlisted" <?= $leadStatus === 'shortlisted' ? 'selected' : '' ?>>Shortlisted</option>
+                        <option value="rejected" <?= $leadStatus === 'rejected' ? 'selected' : '' ?>>Rejected</option>
+                      </select>
+                      <span class="status-feedback text-[10px] font-semibold text-emerald-600 hidden">Saved</span>
+                    </div>
                   </td>
 
                   <!-- Contact Buttons -->
@@ -736,7 +909,47 @@ function formatPhoneWhatsApp(string $phone): string {
   </div>
 
   <script>
+    const CSRF_TOKEN = <?= json_encode(getCsrfToken()) ?>;
     let activeFilter = 'all';
+    let activeStatusFilter = 'all';
+
+    const STATUS_CLASSES = {
+      new: 'lead-status-select px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none transition-colors bg-sky-50 text-sky-800 border-sky-200 focus:border-sky-500',
+      in_review: 'lead-status-select px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none transition-colors bg-amber-50 text-amber-800 border-amber-200 focus:border-amber-500',
+      shortlisted: 'lead-status-select px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none transition-colors bg-emerald-50 text-emerald-800 border-emerald-200 focus:border-emerald-500',
+      rejected: 'lead-status-select px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none transition-colors bg-rose-50 text-rose-800 border-rose-200 focus:border-rose-500'
+    };
+
+    const STATUS_FILTER_STYLES = {
+      all: {
+        active: 'status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-900 text-white',
+        inactive: 'status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200'
+      },
+      new: {
+        active: 'status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-sky-700 text-white border border-sky-700',
+        inactive: 'status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100'
+      },
+      in_review: {
+        active: 'status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-amber-600 text-white border border-amber-600',
+        inactive: 'status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+      },
+      shortlisted: {
+        active: 'status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-emerald-700 text-white border border-emerald-700',
+        inactive: 'status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+      },
+      rejected: {
+        active: 'status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-rose-700 text-white border border-rose-700',
+        inactive: 'status-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'
+      }
+    };
+
+    const STATUS_LABELS = {
+      all: 'All',
+      new: 'New Leads',
+      in_review: 'In Review',
+      shortlisted: 'Shortlisted',
+      rejected: 'Rejected'
+    };
 
     function setFilter(role) {
       activeFilter = role;
@@ -750,23 +963,111 @@ function formatPhoneWhatsApp(string $phone): string {
       applySearch();
     }
 
+    function setStatusFilter(status) {
+      activeStatusFilter = status;
+      document.querySelectorAll('.status-filter-btn').forEach(btn => {
+        const key = btn.getAttribute('data-status-filter');
+        const styles = STATUS_FILTER_STYLES[key] || STATUS_FILTER_STYLES.all;
+        btn.className = (key === status) ? styles.active : styles.inactive;
+      });
+      applySearch();
+    }
+
+    function updateExportUrl() {
+      const btn = document.getElementById('exportCsvBtn');
+      const label = document.getElementById('exportCsvLabel');
+      if (!btn) return;
+      const params = new URLSearchParams({ action: 'export_csv' });
+      if (activeStatusFilter !== 'all') params.set('status', activeStatusFilter);
+      if (activeFilter !== 'all') params.set('role', activeFilter);
+      const q = (document.getElementById('searchInput')?.value || '').trim();
+      if (q) params.set('q', q);
+      btn.href = 'admin.php?' + params.toString();
+
+      if (label) {
+        const parts = [];
+        if (activeStatusFilter !== 'all') parts.push(STATUS_LABELS[activeStatusFilter] || activeStatusFilter);
+        if (activeFilter !== 'all') parts.push(activeFilter.toUpperCase());
+        if (q) parts.push('Filtered');
+        label.textContent = parts.length ? 'Export CSV (' + parts.join(' · ') + ')' : 'Export CSV';
+      }
+    }
+
+    function refreshStatusCounts() {
+      const counts = { all: 0, new: 0, in_review: 0, shortlisted: 0, rejected: 0 };
+      document.querySelectorAll('.applicant-row').forEach(row => {
+        const st = row.getAttribute('data-status') || 'new';
+        counts.all++;
+        if (Object.prototype.hasOwnProperty.call(counts, st)) {
+          counts[st]++;
+        }
+      });
+      Object.entries(counts).forEach(([key, val]) => {
+        const el = document.getElementById('statusCount-' + key);
+        if (el) el.textContent = String(val);
+      });
+    }
+
+    async function updateLeadStatus(selectEl) {
+      const id = selectEl.getAttribute('data-id');
+      const nextStatus = selectEl.value;
+      const row = selectEl.closest('tr');
+      const prevStatus = row.getAttribute('data-status') || 'new';
+      const feedback = selectEl.parentElement.querySelector('.status-feedback');
+
+      selectEl.disabled = true;
+      try {
+        const body = new URLSearchParams({
+          id: id,
+          status: nextStatus,
+          csrf_token: CSRF_TOKEN
+        });
+        const res = await fetch('admin.php?action=update_status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: body.toString()
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || 'Could not update status');
+        }
+        row.setAttribute('data-status', nextStatus);
+        selectEl.className = STATUS_CLASSES[nextStatus] || STATUS_CLASSES.new;
+        refreshStatusCounts();
+        applySearch();
+        if (feedback) {
+          feedback.classList.remove('hidden');
+          setTimeout(() => feedback.classList.add('hidden'), 1500);
+        }
+      } catch (err) {
+        selectEl.value = prevStatus;
+        alert(err instanceof Error ? err.message : 'Failed to update lead status.');
+      } finally {
+        selectEl.disabled = false;
+      }
+    }
+
     function applySearch() {
       const q = document.getElementById('searchInput').value.toLowerCase().trim();
       const rows = document.querySelectorAll('.applicant-row');
 
       rows.forEach(row => {
         const role = row.getAttribute('data-role');
+        const status = row.getAttribute('data-status') || 'new';
         const search = row.getAttribute('data-search');
 
         const matchesRole = (activeFilter === 'all' || role === activeFilter);
+        const matchesStatus = (activeStatusFilter === 'all' || status === activeStatusFilter);
         const matchesQuery = (!q || search.includes(q));
 
-        if (matchesRole && matchesQuery) {
+        if (matchesRole && matchesStatus && matchesQuery) {
           row.style.display = '';
         } else {
           row.style.display = 'none';
         }
       });
+
+      updateExportUrl();
     }
 
     function openModal(btn) {
