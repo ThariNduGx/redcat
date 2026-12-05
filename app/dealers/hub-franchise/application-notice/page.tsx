@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import FranchiseApplicationNotice, { FranchiseNoticeContent } from "@/components/FranchiseApplicationNotice";
 import FranchiseComingSoon from "@/components/FranchiseComingSoon";
-import { PreviewOrFallback } from "@/components/PrivatePreviewGate";
 import { FEATURES } from "@/lib/site";
 import schema from "@/infra/cpanel-hub-franchise/application-schema.json";
 
@@ -41,19 +40,13 @@ const title = {
 };
 
 export default function ApplicationNotice() {
+  if (!FEATURES.franchiseApplications) {
+    return <FranchiseComingSoon kind="hub" />;
+  }
   const notice = { title, clauses, version: schema.termsVersion };
-  const noticeContent = (
+  return (
     <Suspense fallback={<FranchiseNoticeContent {...notice} lang="en" />}>
       <FranchiseApplicationNotice {...notice} />
     </Suspense>
   );
-
-  if (!FEATURES.franchiseApplications) {
-    return (
-      <PreviewOrFallback fallback={<FranchiseComingSoon kind="hub" />}>
-        {noticeContent}
-      </PreviewOrFallback>
-    );
-  }
-  return noticeContent;
 }

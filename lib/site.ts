@@ -16,7 +16,7 @@ export const STATS = {
 // Switch on when the customer tracking system or franchise applications are ready for public launch.
 export const FEATURES = {
   tracking: false,
-  franchiseApplications: false,
+  franchiseApplications: true,
 };
 
 export const HUB_MAP_HREF = "/#hubs";

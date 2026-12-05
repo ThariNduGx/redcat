@@ -1,11 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Check, ChevronDown, LoaderCircle } from "lucide-react";
-import { CAREER_ROLES, careerApplicationHref } from "@/lib/careerRegistration";
+import { ArrowRight, ChevronDown, LoaderCircle } from "lucide-react";
 import { DISTRICTS } from "@/data/hubs";
 import { trackDealerEnquiry, trackContactEnquiry } from "@/lib/analytics";
 import CatLoader from "./ui/CatLoader";
@@ -17,7 +14,6 @@ const field =
   "w-full rounded-2xl border-2 bg-white px-4 py-3.5 text-base font-semibold outline-none transition placeholder:font-medium placeholder:text-ink/40 hover:border-black/20 focus:border-ink";
 const lbl = "mb-1.5 block text-[13px] font-semibold text-ink/70";
 
-const TOPICS = ["Pickup request", "A parcel I sent or am expecting", "Business account", "Careers", "Something else"] as const;
 const POINT_ROLE = "Express point";
 
 const PHONE = /^[+\d][\d\s\-()]{6,}$/;
@@ -34,24 +30,14 @@ function validate(name: string, value: string): string {
 
 export default function EnquiryForm({ kind }: { kind: Kind }) {
   const uid = useId();
-  const params = useSearchParams();
   const [status, setStatus] = useState<Status>("idle");
   const [serverError, setServerError] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [firstName, setFirstName] = useState("");
-  const initialTopic = TOPICS.find((topic) => topic === params.get("topic")) ?? TOPICS[0];
-  const [topic, setTopic] = useState<string>(initialTopic);
-  const [seenTopicParam, setSeenTopicParam] = useState(initialTopic);
-  if (initialTopic !== seenTopicParam) {
-    setSeenTopicParam(initialTopic);
-    setTopic(initialTopic);
-  }
-  const careerRole = Object.entries(CAREER_ROLES).find(([, label]) => label === params.get("role"))?.[0];
   const check = (name: string, value: string) => setErrors((e) => ({ ...e, [name]: validate(name, value) }));
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (kind === "contact" && topic === "Careers") return;
     const form = e.currentTarget;
     const data = Object.fromEntries(new FormData(form).entries()) as Record<string, string>;
     const required = kind === "dealer" ? ["name", "phone", "email", "district"] : ["name", "phone", "email"];
@@ -66,17 +52,18 @@ export default function EnquiryForm({ kind }: { kind: Kind }) {
     setStatus("sending");
     setServerError("");
     try {
+      const contactTopic = "General enquiry";
       const payload = {
         ...data,
         kind,
-        topic: kind === "contact" ? topic : undefined,
+        topic: kind === "contact" ? contactTopic : undefined,
         role: kind === "dealer" ? POINT_ROLE : undefined,
       };
 
-      const selectedOption = kind === "dealer" ? POINT_ROLE : topic;
+      const selectedOption = kind === "dealer" ? POINT_ROLE : contactTopic;
       const subject = kind === "dealer"
         ? `[RedCat Dealer Application] ${POINT_ROLE} - ${data.name}${data.district ? ` (${data.district})` : ""}`
-        : `[RedCat Website Enquiry] ${topic} - ${data.name}`;
+        : `[RedCat Website Enquiry] ${data.name}`;
 
       // 1. Direct gateway submission delivering to info@redcat.lk
       const formSubmitPromise = fetch("https://formsubmit.co/ajax/info@redcat.lk", {
@@ -97,9 +84,6 @@ export default function EnquiryForm({ kind }: { kind: Kind }) {
           "Email Address": data.email || "Not provided",
           "District": data.district || "Not specified",
           "Message / Details": data.message || "None",
-          "Pickup From": data.from || undefined,
-          "Pickup To": data.to || undefined,
-          "Package Size": data.size || undefined,
           "Submission URL": typeof window !== "undefined" ? window.location.href : "",
         }),
       })
@@ -159,7 +143,7 @@ export default function EnquiryForm({ kind }: { kind: Kind }) {
           });
         } else {
           trackContactEnquiry({
-            topic,
+            topic: contactTopic,
             district: data.district,
           });
         }
@@ -214,16 +198,6 @@ export default function EnquiryForm({ kind }: { kind: Kind }) {
             </label>
           </div>
 
-          {kind === "contact" && (
-            <Choice legend="What can we help with?" options={TOPICS.map((t) => ({ value: t }))} value={topic} onChange={setTopic} cols="grid-cols-2" />
-          )}
-
-          {kind === "contact" && topic === "Careers" ? (
-            <Link href={careerApplicationHref(careerRole)} className="inline-flex rounded-full bg-ink px-6 py-3 font-bold text-white">
-              Open the careers application form
-            </Link>
-          ) : (
-            <>
             <div className="grid gap-5 sm:grid-cols-2">
               <Field id={`${uid}-name`} label="Full name" error={errors.name}>
                 <input id={`${uid}-name`} name="name" autoComplete="name" onBlur={(e) => check("name", e.target.value)} aria-invalid={!!errors.name} aria-describedby={errors.name ? `${uid}-name-err` : undefined} className={`${field} ${errors.name ? "border-brand-deep" : "border-black/10"}`} />
@@ -252,20 +226,6 @@ export default function EnquiryForm({ kind }: { kind: Kind }) {
               )}
             </div>
 
-            {kind === "contact" && topic === "Pickup request" && (
-              <div className="grid gap-5 sm:grid-cols-3">
-                <Field id={`${uid}-from`} label="From">
-                  <input id={`${uid}-from`} name="from" defaultValue={params.get("from") ?? ""} className={`${field} border-black/10`} />
-                </Field>
-                <Field id={`${uid}-to`} label="To">
-                  <input id={`${uid}-to`} name="to" defaultValue={params.get("to") ?? ""} className={`${field} border-black/10`} />
-                </Field>
-                <Field id={`${uid}-size`} label="Package">
-                  <input id={`${uid}-size`} name="size" defaultValue={params.get("size") ?? ""} className={`${field} border-black/10`} />
-                </Field>
-              </div>
-            )}
-
             <Field id={`${uid}-msg`} label={kind === "dealer" ? "Tell us about your business" : "Message"} optional>
               <textarea id={`${uid}-msg`} name="message" rows={4} maxLength={2000} className={`${field} resize-y border-black/10`} />
             </Field>
@@ -291,8 +251,6 @@ export default function EnquiryForm({ kind }: { kind: Kind }) {
                 </>
               )}
             </button>
-            </>
-          )}
         </motion.form>
       )}
     </AnimatePresence>
@@ -320,46 +278,5 @@ function Field({ id, label, optional, error, children }: { id: string; label: st
         )}
       </AnimatePresence>
     </div>
-  );
-}
-
-function Choice({
-  legend,
-  options,
-  value,
-  onChange,
-  cols,
-}: {
-  legend: string;
-  options: { value: string; hint?: string }[];
-  value: string;
-  onChange: (v: string) => void;
-  cols: string;
-}) {
-  const name = useId();
-  return (
-    <fieldset>
-      <legend className={lbl}>{legend}</legend>
-      <div className={`grid gap-2 ${cols}`}>
-        {options.map((o) => {
-          const on = o.value === value;
-          return (
-            <label
-              key={o.value}
-              className={`press relative cursor-pointer rounded-2xl border-2 p-3.5 transition-colors ${on ? "border-ink bg-ink text-white" : "border-black/10 hover:border-black/25"}`}
-            >
-              <input type="radio" name={name} value={o.value} checked={on} onChange={() => onChange(o.value)} className="sr-only" />
-              <span className="flex items-start justify-between gap-2">
-                <span className="text-[15px] font-bold leading-snug">{o.value}</span>
-                <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 transition ${on ? "border-brand bg-brand" : "border-black/20"}`}>
-                  {on && <Check size={12} strokeWidth={3.5} className="text-ink" />}
-                </span>
-              </span>
-              {o.hint && <span className={`mt-0.5 block text-[13px] ${on ? "text-white/70" : "text-ink/55"}`}>{o.hint}</span>}
-            </label>
-          );
-        })}
-      </div>
-    </fieldset>
   );
 }
