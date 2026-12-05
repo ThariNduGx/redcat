@@ -348,15 +348,6 @@ export default function FranchiseApplication({
   const title = receipt ? { en: "Application received", si: "අයදුම්පත ලැබී ඇත" }
     : section ?? { en: "Review your answers", si: "ඔබේ පිළිතුරු පරීක්ෂා කරන්න" };
   const locked = attempt !== null;
-  const fullWidthKeys = new Set([
-    "fullName",
-    "email",
-    "preferredDistrict",
-    "proposedHubAddress",
-    "googleMapsLocation",
-    "whyInterested",
-    "signature",
-  ]);
   return (
     <div className="overflow-hidden rounded-[2rem] border border-ink/10 bg-white text-ink shadow-2xl shadow-black/10">
       <header ref={header} className="scroll-mt-24 rounded-t-[2rem] border-b border-ink/10 bg-mist/60 p-5 sm:p-8">
@@ -422,21 +413,13 @@ export default function FranchiseApplication({
             </div>
           )}
           {section ? (
-            <fieldset disabled={busy || locked} className="grid min-w-0 gap-5 sm:grid-cols-2">
-              {section.fields.map((field) => {
-                const spanFull =
-                  fullWidthKeys.has(field.key) ||
-                  field.type === "radio" ||
-                  field.type === "checkbox" ||
-                  field.type === "consent" ||
-                  field.type === "textarea";
-                return (
-                  <div key={field.key} className={spanFull ? "sm:col-span-2" : "min-w-0"}>
-                    <StepFields field={field} value={answers[field.key]} answers={answers} lang={lang}
-                      error={error?.key === field.key} onChange={(value) => update(field, value)} />
-                  </div>
-                );
-              })}
+            <fieldset disabled={busy || locked} className="grid min-w-0 grid-cols-1 gap-5">
+              {section.fields.map((field) => (
+                <div key={field.key} className="min-w-0">
+                  <StepFields field={field} value={answers[field.key]} answers={answers} lang={lang}
+                    error={error?.key === field.key} onChange={(value) => update(field, value)} />
+                </div>
+              ))}
             </fieldset>
           ) : (
             <div className="divide-y divide-ink/15">
