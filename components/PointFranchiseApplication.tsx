@@ -83,7 +83,7 @@ export default function PointFranchiseApplication() {
       </section>
 
       <section id="apply" className="scroll-mt-24 bg-paper pb-16 pt-6 sm:pb-20 sm:pt-8">
-        <div className="mx-auto max-w-4xl px-5">
+        <div className="mx-auto max-w-6xl px-5">
           <FranchiseApplication kind="point" />
         </div>
       </section>

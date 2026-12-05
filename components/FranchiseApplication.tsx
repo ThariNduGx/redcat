@@ -25,7 +25,7 @@ type Section = Copy & { id: number; fields: Field[] };
 const hubSections: Section[] = hubSchema.sections;
 const pointSections: Section[] = pointSchema.sections;
 const button = "inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-deep disabled:opacity-40";
-const input = "block min-h-12 w-full min-w-0 scroll-mt-24 rounded-xl border border-ink/35 bg-white px-3 py-2.5 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-deep aria-invalid:border-brand-deep";
+const input = "block min-h-12 w-full min-w-0 scroll-mt-24 rounded-xl border border-ink/20 bg-paper/30 px-3.5 py-2.5 text-base text-ink transition hover:border-ink/35 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/15 aria-invalid:border-brand-deep";
 const links = "font-semibold underline decoration-current underline-offset-4 hover:text-brand-deep";
 const districtNames: Record<string, string> = {
   Ampara: "අම්පාර", Anuradhapura: "අනුරාධපුර", Badulla: "බදුල්ල", Batticaloa: "මඩකලපුව",
@@ -128,7 +128,7 @@ function StepFields({ field, value, answers, lang, error, onChange }: {
             const multiple = Array.isArray(value);
             const checked = multiple ? value.includes(option.value) : value === option.value;
             return (
-              <label key={option.value} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-ink/25 p-3 text-sm font-semibold has-checked:border-brand-deep has-checked:bg-brand-soft/30 hover:bg-mist">
+              <label key={option.value} className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl border border-ink/20 bg-white p-3.5 text-sm font-semibold transition hover:border-ink/35 hover:bg-mist/50 has-checked:border-brand-deep has-checked:bg-brand-soft/30 has-checked:ring-1 has-checked:ring-brand-deep/20">
                 <input {...(i === 0 ? fieldProps : {})} type={multiple ? "checkbox" : "radio"} name={field.key} value={option.value}
                   className="size-5 shrink-0 accent-brand-deep" checked={checked} onChange={() => {
                     if (!multiple) onChange(option.value);
@@ -348,49 +348,137 @@ export default function FranchiseApplication({
   const title = receipt ? { en: "Application received", si: "අයදුම්පත ලැබී ඇත" }
     : section ?? { en: "Review your answers", si: "ඔබේ පිළිතුරු පරීක්ෂා කරන්න" };
   const locked = attempt !== null;
+  const allSteps: Copy[] = [
+    ...sections.slice(0, reviewStep - 1),
+    { en: "Review your answers", si: "ඔබේ පිළිතුරු පරීක්ෂා කරන්න" },
+    sections[reviewStep - 1],
+  ];
+
   return (
-    <div className="overflow-hidden rounded-[2rem] border border-ink/10 bg-white text-ink shadow-2xl shadow-black/10">
-      <header ref={header} className="scroll-mt-24 rounded-t-[2rem] border-b border-ink/10 bg-mist/60 p-5 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            {!receipt && <p className="mb-1 text-xs font-extrabold uppercase tracking-[0.16em] text-brand"><Text lang={lang} en={`Step ${step} of ${declarationStep}`} si={`පියවර ${step} / ${declarationStep}`} /></p>}
-            <h2 ref={heading} tabIndex={-1} className="scroll-mt-24 text-2xl font-extrabold tracking-tight sm:text-3xl"><Text lang={lang} {...title} /></h2>
-          </div>
-        </div>
-        {!receipt && (
-          <>
-            <progress aria-label={show(lang, "Application progress", "අයදුම්පතේ ප්‍රගතිය")} value={step} max={declarationStep} className="mt-4 block h-1.5 w-full appearance-none overflow-hidden rounded-full [&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:bg-ink/10 [&::-webkit-progress-value]:bg-brand" />
-            <div className={`mt-3 grid gap-1.5 ${isHub ? "grid-cols-6 sm:grid-cols-11" : "grid-cols-5"}`}>
-              {Array.from({ length: declarationStep }, (_, i) => i + 1).map((n) => {
+    <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+      {!receipt && (
+        <aside className="hidden lg:sticky lg:top-24 lg:col-span-4 lg:block">
+          <div className="overflow-hidden rounded-[2rem] border border-ink/10 bg-white p-6 text-ink shadow-xl shadow-black/5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand">
+                {isHub ? "Hub Application" : "Point Application"}
+              </p>
+              <span className="rounded-full bg-mist px-2.5 py-1 text-xs font-extrabold text-ink/80">
+                {step} / {declarationStep}
+              </span>
+            </div>
+            <progress
+              aria-label={show(lang, "Application progress", "අයදුම්පතේ ප්‍රගතිය")}
+              value={step}
+              max={declarationStep}
+              className="mt-3 block h-1.5 w-full appearance-none overflow-hidden rounded-full [&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:bg-ink/10 [&::-webkit-progress-value]:bg-brand"
+            />
+
+            <ol className="mt-5 space-y-1.5">
+              {allSteps.map((s, idx) => {
+                const n = idx + 1;
                 const active = n === step;
                 const done = n < step;
                 return (
-                  <button
-                    key={n}
-                    type="button"
-                    disabled={n > step}
-                    onClick={() => {
-                      if (n >= step) return;
-                      setEditing(false);
-                      go(n);
-                    }}
-                    aria-current={active ? "step" : undefined}
-                    className={`rounded-lg py-1.5 text-[11px] font-extrabold transition ${
-                      active
-                        ? "bg-brand text-white shadow-sm"
-                        : done
-                        ? "bg-ink text-white hover:bg-ink/85"
-                        : "cursor-not-allowed bg-white/70 text-ink/35 ring-1 ring-black/5"
-                    }`}
-                  >
-                    {String(n).padStart(2, "0")}
-                  </button>
+                  <li key={n}>
+                    <button
+                      type="button"
+                      disabled={n > step || locked}
+                      onClick={() => {
+                        if (n >= step || locked) return;
+                        setEditing(false);
+                        go(n);
+                      }}
+                      aria-current={active ? "step" : undefined}
+                      className={`flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                        active
+                          ? "bg-brand text-white shadow-sm"
+                          : done
+                          ? "bg-mist/70 text-ink hover:bg-mist"
+                          : "cursor-not-allowed text-ink/45"
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-lg text-[11px] font-extrabold ${
+                          active
+                            ? "bg-white/20 text-white"
+                            : done
+                            ? "bg-ink text-white"
+                            : "bg-ink/10 text-ink/50"
+                        }`}
+                      >
+                        {done ? "✓" : String(n).padStart(2, "0")}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-bold leading-snug">{s.en}</span>
+                        <span lang="si" className={`block truncate text-[11px] leading-snug ${active ? "text-white/80" : "text-ink/55"}`}>
+                          {s.si}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
                 );
               })}
+            </ol>
+
+            <div className="mt-5 border-t border-ink/10 pt-4 text-xs leading-relaxed text-ink/65">
+              <p>
+                <Text
+                  lang={lang}
+                  en="Your answers stay on this page until you submit."
+                  si="ඔබ යොමු කරන තෙක් පිළිතුරු මෙම පිටුවේ පවතී."
+                />
+              </p>
+              <a href={noticeHref} target="_blank" rel="noopener" className="mt-2 inline-block font-semibold text-brand-deep underline underline-offset-4 hover:text-brand">
+                Privacy notice &amp; terms
+              </a>
             </div>
-          </>
-        )}
-      </header>
+          </div>
+        </aside>
+      )}
+
+      <div className={`min-w-0 overflow-hidden rounded-[2rem] border border-ink/10 bg-white text-ink shadow-2xl shadow-black/10 ${receipt ? "lg:col-span-12" : "lg:col-span-8"}`}>
+        <header ref={header} className="scroll-mt-24 rounded-t-[2rem] border-b border-ink/10 bg-mist/60 p-5 sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              {!receipt && <p className="mb-1 text-xs font-extrabold uppercase tracking-[0.16em] text-brand"><Text lang={lang} en={`Step ${step} of ${declarationStep}`} si={`පියවර ${step} / ${declarationStep}`} /></p>}
+              <h2 ref={heading} tabIndex={-1} className="scroll-mt-24 text-2xl font-extrabold tracking-tight sm:text-3xl"><Text lang={lang} {...title} /></h2>
+            </div>
+          </div>
+          {!receipt && (
+            <div className="lg:hidden">
+              <progress aria-label={show(lang, "Application progress", "අයදුම්පතේ ප්‍රගතිය")} value={step} max={declarationStep} className="mt-4 block h-1.5 w-full appearance-none overflow-hidden rounded-full [&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:bg-ink/10 [&::-webkit-progress-value]:bg-brand" />
+              <div className={`mt-3 grid gap-1.5 ${isHub ? "grid-cols-6 sm:grid-cols-11" : "grid-cols-5"}`}>
+                {Array.from({ length: declarationStep }, (_, i) => i + 1).map((n) => {
+                  const active = n === step;
+                  const done = n < step;
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      disabled={n > step}
+                      onClick={() => {
+                        if (n >= step) return;
+                        setEditing(false);
+                        go(n);
+                      }}
+                      aria-current={active ? "step" : undefined}
+                      className={`rounded-lg py-1.5 text-[11px] font-extrabold transition ${
+                        active
+                          ? "bg-brand text-white shadow-sm"
+                          : done
+                          ? "bg-ink text-white hover:bg-ink/85"
+                          : "cursor-not-allowed bg-white/70 text-ink/35 ring-1 ring-black/5"
+                      }`}
+                    >
+                      {String(n).padStart(2, "0")}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </header>
 
       {receipt ? (
         <div className="space-y-4 p-5 sm:p-8">
@@ -472,6 +560,7 @@ export default function FranchiseApplication({
           </div>
         </form>
       )}
+      </div>
     </div>
   );
 }
