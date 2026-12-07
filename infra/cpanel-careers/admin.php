@@ -112,10 +112,66 @@ function ensureLeadStatusColumn(PDO $pdo): bool {
         if ($checkCol && $checkCol->fetch()) {
             return $checked = true;
         }
-        $pdo->exec("ALTER TABLE career_applications ADD COLUMN lead_status VARCHAR(32) NOT NULL DEFAULT 'new' AFTER fingerprint");
+        $pdo->exec("ALTER TABLE career_applications ADD COLUMN lead_status VARCHAR(32) NOT NULL DEFAULT 'new'");
         return $checked = true;
     } catch (Throwable $e) {
         return $checked = false;
+    }
+}
+
+function leadStatusStorePath(): string {
+    $privateDir = dirname(__DIR__);
+    if (is_dir($privateDir) && is_writable($privateDir)) {
+        return $privateDir . '/redcat-careers-lead-statuses.json';
+    }
+    return sys_get_temp_dir() . '/redcat-careers-lead-statuses.json';
+}
+
+function loadFallbackLeadStatuses(): array {
+    $file = leadStatusStorePath();
+    if (!is_file($file)) {
+        return [];
+    }
+    $raw = @file_get_contents($file);
+    if ($raw === false || $raw === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    if (!is_array($decoded)) {
+        return [];
+    }
+    $clean = [];
+    foreach ($decoded as $id => $st) {
+        if (is_string($id) && is_string($st) && in_array($st, ALLOWED_LEAD_STATUSES, true)) {
+            $clean[$id] = $st;
+        }
+    }
+    return $clean;
+}
+
+function saveFallbackLeadStatus(string $leadId, string $status): bool {
+    $file = leadStatusStorePath();
+    $lock = @fopen($file . '.lock', 'c');
+    if ($lock === false) {
+        return false;
+    }
+    try {
+        if (!flock($lock, LOCK_EX)) {
+            return false;
+        }
+        $all = loadFallbackLeadStatuses();
+        $all[$leadId] = $status;
+        $json = json_encode($all, JSON_PRETTY_PRINT);
+        if ($json === false) {
+            return false;
+        }
+        if (@file_put_contents($file . '.tmp', $json) !== strlen($json)) {
+            return false;
+        }
+        return @rename($file . '.tmp', $file);
+    } finally {
+        flock($lock, LOCK_UN);
+        fclose($lock);
     }
 }
 
@@ -298,13 +354,14 @@ if ($isLoggedIn) {
 
         try {
             $pdo = getPdo($config);
-            if (!ensureLeadStatusColumn($pdo)) {
+            if (ensureLeadStatusColumn($pdo)) {
+                $stmt = $pdo->prepare('UPDATE career_applications SET lead_status = :status WHERE id = :id LIMIT 1');
+                $stmt->execute(['status' => $newStatus, 'id' => $leadId]);
+            } elseif (!saveFallbackLeadStatus($leadId, $newStatus)) {
                 http_response_code(500);
-                echo json_encode(['ok' => false, 'error' => 'Could not initialize lead_status column in database.']);
+                echo json_encode(['ok' => false, 'error' => 'Could not save lead status to storage.']);
                 exit;
             }
-            $stmt = $pdo->prepare('UPDATE career_applications SET lead_status = :status WHERE id = :id LIMIT 1');
-            $stmt->execute(['status' => $newStatus, 'id' => $leadId]);
             echo json_encode(['ok' => true, 'id' => $leadId, 'status' => $newStatus]);
             exit;
         } catch (Throwable $e) {
@@ -338,13 +395,9 @@ if ($isLoggedIn) {
                 $where[] = 'role = :role';
                 $params['role'] = $roleFilter;
             }
-            if ($statusFilter !== 'all') {
-                if ($hasStatusCol) {
-                    $where[] = 'lead_status = :status';
-                    $params['status'] = $statusFilter;
-                } elseif ($statusFilter !== 'new') {
-                    $where[] = '1 = 0';
-                }
+            if ($statusFilter !== 'all' && $hasStatusCol) {
+                $where[] = 'lead_status = :status';
+                $params['status'] = $statusFilter;
             }
 
             $selectStatus = $hasStatusCol ? 'lead_status' : "'new' AS lead_status";
@@ -357,6 +410,7 @@ if ($isLoggedIn) {
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
             $rows = $stmt->fetchAll();
+            $fallbackStatuses = $hasStatusCol ? [] : loadFallbackLeadStatuses();
 
             $suffixParts = [];
             if ($statusFilter !== 'all') $suffixParts[] = $statusFilter;
@@ -371,6 +425,16 @@ if ($isLoggedIn) {
             fputcsv($out, ['Reference ID', 'Role', 'Lead Status', 'Name', 'Email', 'Phone', 'Area / Preferred Location', 'Experience Details', 'Received At (UTC)']);
 
             foreach ($rows as $r) {
+                $rowStatus = $hasStatusCol
+                    ? (string) ($r['lead_status'] ?? 'new')
+                    : ($fallbackStatuses[$r['id']] ?? 'new');
+                if (!in_array($rowStatus, ALLOWED_LEAD_STATUSES, true)) {
+                    $rowStatus = 'new';
+                }
+                if ($statusFilter !== 'all' && $rowStatus !== $statusFilter) {
+                    continue;
+                }
+
                 $area = '';
                 $exp = $r['message'];
                 if (preg_match('/^Area:\s*(.*?)\nExperience:\s*(.*)$/s', $r['message'], $m)) {
@@ -390,7 +454,7 @@ if ($isLoggedIn) {
                     'zom' => 'Zone Operations Manager',
                     default => 'General Application',
                 };
-                $statusLabel = formatLeadStatus((string) ($r['lead_status'] ?? 'new'))['label'];
+                $statusLabel = formatLeadStatus($rowStatus)['label'];
 
                 fputcsv($out, [
                     $r['id'],
@@ -431,15 +495,18 @@ if ($isLoggedIn) {
         $statusSelect = $hasStatusCol ? 'lead_status' : "'new' as lead_status";
         $stmt = $pdo->query("SELECT id, role, name, email, phone, message, {$statusSelect}, LENGTH(cv) as cv_size, {$docSelect}, received_at FROM career_applications ORDER BY received_at DESC");
         $applications = $stmt->fetchAll();
+        $fallbackStatuses = $hasStatusCol ? [] : loadFallbackLeadStatuses();
 
         $today = date('Y-m-d');
-        foreach ($applications as $app) {
+        foreach ($applications as &$app) {
             $stats['total']++;
             if ($app['role'] === 'bdm') $stats['bdm']++;
             elseif ($app['role'] === 'zom') $stats['zom']++;
             else $stats['general']++;
 
-            $leadStatus = in_array($app['lead_status'] ?? 'new', ALLOWED_LEAD_STATUSES, true) ? $app['lead_status'] : 'new';
+            $rawStatus = $hasStatusCol ? ($app['lead_status'] ?? 'new') : ($fallbackStatuses[$app['id']] ?? 'new');
+            $leadStatus = in_array($rawStatus, ALLOWED_LEAD_STATUSES, true) ? $rawStatus : 'new';
+            $app['lead_status'] = $leadStatus;
             $statusStats['all']++;
             $statusStats[$leadStatus]++;
 
@@ -447,6 +514,7 @@ if ($isLoggedIn) {
                 $stats['today']++;
             }
         }
+        unset($app);
     } catch (Throwable $e) {
         $error = 'Database query error: ' . $e->getMessage();
     }
