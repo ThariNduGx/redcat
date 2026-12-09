@@ -262,32 +262,99 @@ label:has(> input.sr-only:focus-visible) {
 }
 
 /* ---------- running cat loader ---------- */
-.rc-cat-body { animation: cat-bob 0.34s ease-in-out infinite alternate; }
-.rc-cat-box { animation: cat-box 0.34s ease-in-out infinite alternate; animation-delay: -0.1s; transform-box: fill-box; transform-origin: center; }
-.rc-cat-head { animation: cat-head 0.34s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 30% 80%; }
-.rc-leg { transform-box: fill-box; transform-origin: 50% 0; animation: cat-leg 0.34s ease-in-out infinite alternate; }
-.rc-leg-b { animation-direction: alternate-reverse; }
-.rc-cat-tail { transform-box: fill-box; transform-origin: 100% 100%; animation: cat-tail 0.68s ease-in-out infinite alternate; }
-.rc-cat-ground { animation: cat-ground 0.45s linear infinite; }
-.rc-cat-shadow { transform-box: fill-box; transform-origin: center; animation: cat-shadow 0.34s ease-in-out infinite alternate; }
-.rc-cat-speed line { animation: cat-speed 0.6s linear infinite; }
-.rc-cat-speed line:nth-child(2) { animation-delay: -0.2s; }
-.rc-cat-speed line:nth-child(3) { animation-delay: -0.4s; }
+.rc-cat-body {
+  transform-box: fill-box;
+  transform-origin: 50% 70%;
+  animation: cat-bob 0.46s ease-in-out infinite;
+}
+.rc-cat-box {
+  animation: cat-box 0.46s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.rc-cat-head {
+  animation: cat-head 0.46s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 30% 80%;
+}
+.rc-cat-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cat-blink 3.6s ease-in-out infinite;
+}
+.rc-leg {
+  animation: cat-gallop-a 0.46s ease-in-out infinite;
+}
+.rc-leg-back-far { animation-delay: -0.06s; }
+.rc-leg-front-near { animation-name: cat-gallop-b; animation-delay: 0s; }
+.rc-leg-front-far { animation-name: cat-gallop-b; animation-delay: -0.08s; }
 
-@keyframes cat-bob { from { transform: translateY(0); } to { transform: translateY(-6px); } }
-@keyframes cat-box { from { transform: translateY(0) rotate(0); } to { transform: translateY(-3px) rotate(-4deg); } }
-@keyframes cat-head { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
-@keyframes cat-leg { from { transform: rotate(38deg); } to { transform: rotate(-38deg); } }
-@keyframes cat-tail { from { transform: rotate(-14deg); } to { transform: rotate(10deg); } }
+.rc-shin {
+  animation: cat-shin 0.46s ease-in-out infinite;
+}
+.rc-shin-back-far { animation-delay: -0.06s; }
+.rc-shin-front-near { animation-delay: -0.23s; }
+.rc-shin-front-far { animation-delay: -0.31s; }
+
+.rc-cat-tail {
+  transform-box: fill-box;
+  transform-origin: 100% 95%;
+  animation: cat-tail 0.46s ease-in-out infinite alternate;
+}
+.rc-cat-ground { animation: cat-ground 0.36s linear infinite; }
+.rc-cat-shadow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cat-shadow 0.46s ease-in-out infinite;
+}
+.rc-cat-speed line { animation: cat-speed 0.55s linear infinite; }
+.rc-cat-speed line:nth-child(2) { animation-delay: -0.18s; }
+.rc-cat-speed line:nth-child(3) { animation-delay: -0.36s; }
+
+@keyframes cat-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-6px) rotate(-2.5deg); }
+}
+@keyframes cat-box {
+  0%, 100% { transform: translateY(0) rotate(1deg); }
+  55% { transform: translateY(-4px) rotate(-5deg); }
+}
+@keyframes cat-head {
+  0%, 100% { transform: rotate(-2deg) translateY(0); }
+  50% { transform: rotate(3.5deg) translateY(-1.5px); }
+}
+@keyframes cat-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+}
+@keyframes cat-gallop-a {
+  0%, 100% { transform: rotate(34deg); }
+  50% { transform: rotate(-34deg); }
+}
+@keyframes cat-gallop-b {
+  0%, 100% { transform: rotate(-36deg); }
+  50% { transform: rotate(36deg); }
+}
+@keyframes cat-shin {
+  0%, 100% { transform: rotate(8deg); }
+  50% { transform: rotate(-36deg); }
+}
+@keyframes cat-tail {
+  from { transform: rotate(-16deg); }
+  to { transform: rotate(12deg); }
+}
 @keyframes cat-ground { to { stroke-dashoffset: 22; } }
-@keyframes cat-shadow { from { transform: scaleX(1); opacity: 0.16; } to { transform: scaleX(0.85); opacity: 0.08; } }
+@keyframes cat-shadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.16; }
+  50% { transform: scaleX(0.84); opacity: 0.08; }
+}
 @keyframes cat-speed {
   0% { transform: translateX(10px); opacity: 0; }
-  30% { opacity: 0.4; }
-  100% { transform: translateX(-16px); opacity: 0; }
+  30% { opacity: 0.45; }
+  100% { transform: translateX(-18px); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rc-cat-body, .rc-cat-box, .rc-cat-head, .rc-leg, .rc-cat-tail, .rc-cat-ground, .rc-cat-shadow, .rc-cat-speed line { animation: none; }
+  .rc-cat-body, .rc-cat-box, .rc-cat-head, .rc-cat-eyes, .rc-leg, .rc-shin, .rc-cat-tail, .rc-cat-ground, .rc-cat-shadow, .rc-cat-speed line { animation: none; }
   .rc-cat-speed { opacity: 0.3; }
 }
